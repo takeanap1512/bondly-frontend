@@ -2,8 +2,8 @@ import type { Metadata, Viewport } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Bondly · Trợ lý hóa sinh 3D",
-  description: "Chatbot hóa sinh: hỏi về axit amin, đường, lipid, vitamin, hormone… và xem mô hình phân tử 3D.",
+  title: "Bondly · Hóa học sự sống 3D",
+  description: "Chatbot hóa học sự sống: hóa hữu cơ, hóa sinh, neuroscience, dược lý, công nghệ sinh học. Mô hình phân tử 3D và cơ chế từng bước.",
 };
 
 export const viewport: Viewport = {

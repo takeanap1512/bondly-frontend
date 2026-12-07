@@ -1,9 +1,11 @@
 # Bondly Frontend
 
-Giao diện của **Bondly**, chatbot hóa sinh có mô hình phân tử 3D. Next.js (App Router) + three.js.
+Giao diện của **Bondly**, chatbot hóa học sự sống có mô hình phân tử 3D và cơ chế từng bước. Next.js (App Router) + three.js.
 
-Hỏi về ATP, glucose, dopamine, cholesterol… → nhận câu trả lời tiếng Việt kèm mô hình 3D xoay được:
-bi-que / que / đặc, bật nhãn nguyên tố, tải `.glb` hoặc `.sdf`.
+- Hỏi bằng tiếng Việt, English hoặc Français; giao diện đổi VI / EN / FR ở thanh bên.
+- Thanh chủ đề: hóa hữu cơ (SN2, cộng vào carbonyl, hình học methane), hóa sinh (enzyme), neuroscience (synapse), dược lý (chủ vận/đối kháng), công nghệ sinh học (PCR). Bấm một chủ đề để xem cơ chế từng bước.
+- Cơ chế từng bước: cảnh 3D chuyển động mượt giữa các bước, có lời giải thích, nút phát/tạm dừng và dòng thời gian. Phân tử thật lấy từ PubChem, các vật khác là hình khối minh họa.
+- Mô hình phân tử xoay được: bi-que / que / đặc, bật nhãn nguyên tố, tải `.glb` hoặc `.sdf`.
 
 Backend: repo `bondly-backend` (Gemini nhận diện chất, PubChem cấp tọa độ).
 
@@ -28,8 +30,9 @@ npm run dev                    # http://localhost:3000
 | File | Việc |
 |---|---|
 | `app/page.tsx`, `app/layout.tsx` | Trang chủ và metadata |
-| `components/BondlyApp.tsx` | Chat nhiều lượt, bảng thông tin phân tử, thanh công cụ |
-| `lib/molecule.ts` | Dựng phân tử bằng three.js, xuất `.glb` |
+| `components/BondlyApp.tsx` | Thanh chủ đề, chat nhiều lượt, bảng thông tin phân tử, trình phát cơ chế |
+| `lib/stage.ts` | Cảnh three.js dùng chung: chế độ một phân tử (xuất `.glb`) và chế độ cơ chế (chuyển động giữa các bước) |
+| `lib/i18n.ts` | Chuỗi giao diện VI/EN/FR và danh sách chủ đề (id phải trùng `backend/src/topics.ts`) |
 | `lib/config.ts` | Đọc `NEXT_PUBLIC_API_URL` |
 | `lib/types.ts` | Kiểu dùng chung (bản sao của `src/types.ts` bên backend, sửa cả hai) |
 
