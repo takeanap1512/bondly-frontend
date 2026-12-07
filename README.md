@@ -35,9 +35,3 @@ npm run dev                    # http://localhost:3000
 | `lib/i18n.ts` | Chuỗi giao diện VI/EN/FR và danh sách chủ đề (id phải trùng `backend/src/topics.ts`) |
 | `lib/config.ts` | Đọc `NEXT_PUBLIC_API_URL` |
 | `lib/types.ts` | Kiểu dùng chung (bản sao của `src/types.ts` bên backend, sửa cả hai) |
-
-## Deploy lên Vercel
-
-1. *Add New → Project* → chọn repo này (preset Next.js tự nhận).
-2. Thêm biến `NEXT_PUBLIC_API_URL` = URL backend trên Vercel. Deploy.
-3. Đặt `FRONTEND_ORIGIN` ở backend = URL frontend vừa có, rồi redeploy backend.
