@@ -505,7 +505,8 @@ export class Stage {
     live.tQuat.setFromEuler(new THREE.Euler(THREE.MathUtils.degToRad(r[0]), THREE.MathUtils.degToRad(r[1]), THREE.MathUtils.degToRad(r[2])));
     if (item.kind === "molecule") {
       const size = typeof item.size === "number" ? item.size : 1.2;
-      live.tSize.setScalar(size / (live.molRadius || 1));
+      // Sàn bán kính tham chiếu: ion/phân tử rất nhỏ (Br-, OH-) giữ kích thước tự nhiên, không bị phóng ngang cỡ phân tử lớn.
+      live.tSize.setScalar(size / Math.max(live.molRadius, 1.6));
     } else {
       live.tSize.copy(sizeVec(item));
     }
