@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { API_URL } from "@/lib/config";
+import { elementName } from "@/lib/chemistry";
 import { CATEGORIES, LANGS, T, detectLang } from "@/lib/i18n";
 import { Stage, colorOf, type MolStyle, type StageMode } from "@/lib/stage";
 import type { ChatResponse, ChatTurn, Lang, Mechanism, MoleculeData } from "@/lib/types";
@@ -53,6 +54,7 @@ export default function BondlyApp() {
   const [tabs, setTabs] = useState<MoleculeData[]>([]);
   const [style, setStyle] = useState<MolStyle>("ballstick");
   const [labels, setLabels] = useState(false);
+  const [groups, setGroups] = useState(true);
   const [spin, setSpin] = useState(true);
   const [info, setInfo] = useState(true);
   const [webgl, setWebgl] = useState(true);
@@ -101,6 +103,12 @@ export default function BondlyApp() {
   useEffect(() => {
     sceneRef.current?.setLabels(labels);
   }, [labels]);
+  useEffect(() => {
+    sceneRef.current?.setGroups(groups);
+  }, [groups]);
+  useEffect(() => {
+    sceneRef.current?.setLang(lang);
+  }, [lang]);
   useEffect(() => {
     sceneRef.current?.setAutoRotate(spin);
   }, [spin]);
@@ -413,10 +421,14 @@ export default function BondlyApp() {
                   </button>
                 ))}
               </div>
+              <button className={`pill small${groups ? " dark" : ""}`} onClick={() => setGroups((v) => !v)}>
+                {t.groups}
+              </button>
               <button className="pill small" onClick={() => sceneRef.current?.resetView()}>
                 {t.resetView}
               </button>
             </div>
+            <p className="stage-hint">{t.tapAtomHint}</p>
           </div>
         )}
 
@@ -465,16 +477,22 @@ export default function BondlyApp() {
                   {elements.map((el) => (
                     <span key={el}>
                       <i style={{ background: colorOf(el) }} />
-                      {el}
+                      {el} <small>{elementName(el, lang).name}</small>
                     </span>
                   ))}
                 </div>
                 {active.dimension === "2d" && <p className="warn">{t.flat2d}</p>}
                 <p className="src">
                   {t.structure}:{" "}
-                  <a href={`https://pubchem.ncbi.nlm.nih.gov/compound/${active.cid}`} target="_blank" rel="noreferrer">
-                    PubChem CID {active.cid}
-                  </a>
+                  {active.cid > 0 ? (
+                    <a href={`https://pubchem.ncbi.nlm.nih.gov/compound/${active.cid}`} target="_blank" rel="noreferrer">
+                      PubChem CID {active.cid}
+                    </a>
+                  ) : (
+                    <a href="https://cactus.nci.nih.gov/chemical/structure" target="_blank" rel="noreferrer">
+                      NCI CADD
+                    </a>
+                  )}
                 </p>
               </aside>
             )}
@@ -487,6 +505,9 @@ export default function BondlyApp() {
                   </button>
                 ))}
               </div>
+              <button className={`pill small${groups ? " dark" : ""}`} onClick={() => setGroups((v) => !v)}>
+                {t.groups}
+              </button>
               <button className={`pill small${labels ? " dark" : ""}`} onClick={() => setLabels((v) => !v)}>
                 {t.labels}
               </button>

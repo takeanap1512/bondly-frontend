@@ -890,3 +890,89 @@ button:disabled {
     font-size: 13.5px;
   }
 }
+
+/* ---- nhãn nhóm chức, vòng chọn và chú giải nguyên tử trên khung 3D */
+.stage-chip {
+  position: absolute;
+  left: 0;
+  top: 0;
+  opacity: 0;
+  padding: 2px 7px;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.35;
+  color: #1c1e24;
+  background: rgba(255, 255, 255, 0.94);
+  border: 1px solid rgba(20, 20, 30, 0.14);
+  border-radius: 8px;
+  box-shadow: 0 2px 8px rgba(20, 20, 30, 0.14);
+  white-space: nowrap;
+  will-change: transform;
+  transition: opacity 0.18s;
+}
+
+.stage-ring {
+  position: absolute;
+  left: 0;
+  top: 0;
+  opacity: 0;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px rgba(31, 111, 235, 0.9), 0 0 14px rgba(31, 111, 235, 0.55);
+  will-change: transform;
+}
+
+.stage-tip {
+  position: absolute;
+  left: 0;
+  top: 0;
+  opacity: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 8px;
+  max-width: 230px;
+  padding: 7px 11px;
+  font-size: 13px;
+  color: #fff;
+  background: rgba(24, 26, 32, 0.94);
+  border-radius: 10px;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.28);
+  will-change: transform;
+}
+
+.stage-tip b {
+  font-size: 14px;
+}
+
+.stage-tip span {
+  color: rgba(255, 255, 255, 0.7);
+  font-size: 12px;
+}
+
+.stage-tip small {
+  flex-basis: 100%;
+  color: #9fc4ff;
+  font-size: 12px;
+  line-height: 1.35;
+}
+
+.stage-hint {
+  margin: 0;
+  text-align: center;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+.legend small {
+  color: var(--muted);
+  font-size: 11.5px;
+}
+
+.stage-ring {
+  z-index: 4;
+}
+
+.stage-tip {
+  z-index: 5;
+}

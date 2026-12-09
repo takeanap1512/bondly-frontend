@@ -73,6 +73,8 @@ export interface Strings {
   flat2d: string;
   styles: { ballstick: string; stick: string; spacefill: string };
   labels: string;
+  groups: string;
+  tapAtomHint: string;
   spin: string;
   resetView: string;
   info: string;
@@ -112,6 +114,8 @@ export const T: Record<Lang, Strings> = {
     flat2d: "PubChem chưa có cấu dạng 3D, mô hình nằm phẳng.",
     styles: { ballstick: "Bi & que", stick: "Que", spacefill: "Đặc" },
     labels: "Nhãn",
+    groups: "Nhóm chức",
+    tapAtomHint: "Bấm vào một nguyên tử để xem tên",
     spin: "Tự xoay",
     resetView: "Đặt lại góc nhìn",
     info: "Thông tin",
@@ -149,6 +153,8 @@ export const T: Record<Lang, Strings> = {
     flat2d: "PubChem has no 3D conformer, so the model is flat.",
     styles: { ballstick: "Ball & stick", stick: "Stick", spacefill: "Space-fill" },
     labels: "Labels",
+    groups: "Functional groups",
+    tapAtomHint: "Click an atom to see its name",
     spin: "Auto-rotate",
     resetView: "Reset view",
     info: "Info",
@@ -186,6 +192,8 @@ export const T: Record<Lang, Strings> = {
     flat2d: "PubChem n'a pas de conformère 3D, le modèle est donc plat.",
     styles: { ballstick: "Boules et bâtons", stick: "Bâtons", spacefill: "Compact" },
     labels: "Étiquettes",
+    groups: "Groupes fonctionnels",
+    tapAtomHint: "Cliquez sur un atome pour voir son nom",
     spin: "Rotation auto",
     resetView: "Réinitialiser la vue",
     info: "Infos",

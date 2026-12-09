@@ -2,7 +2,8 @@ import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { GLTFExporter } from "three/examples/jsm/exporters/GLTFExporter.js";
-import type { AtomData, BondData, MechStep, Mechanism, Motion, SceneItem, V3 } from "./types";
+import { detectGroups, elementName, groupName, type FGroup } from "./chemistry";
+import type { AtomData, BondData, Lang, MechStep, Mechanism, Motion, SceneItem, V3 } from "./types";
 
 export type MolStyle = "ballstick" | "spacefill" | "stick";
 export type StageMode = "molecule" | "mechanism";
@@ -215,6 +216,16 @@ interface Live {
   phase: number;
   label?: HTMLDivElement;
   molRadius: number; // bán kính bao của phân tử gốc (0 với hình khối)
+  pos?: THREE.Vector3[]; // tọa độ nguyên tử (cục bộ, đã dời trọng tâm về gốc), chỉ với phân tử
+  els?: string[];
+  groups?: FGroup[];
+  chips?: HTMLDivElement[]; // nhãn nhóm chức
+}
+
+/** Nguyên tử đang được chọn (bấm vào). live = undefined nghĩa là phân tử ở chế độ một phân tử. */
+interface Picked {
+  live?: Live;
+  i: number;
 }
 
 const ease = (t: number) => t * t * (3 - 2 * t);
@@ -226,6 +237,13 @@ export class Stage {
   private controls: OrbitControls;
   private ro: ResizeObserver;
   private labelsEl: HTMLDivElement;
+  private chipsEl: HTMLDivElement; // nhãn nhóm chức, vòng chọn và chú giải nguyên tử (hiện ở cả hai chế độ)
+  private ringEl: HTMLDivElement;
+  private tipEl: HTMLDivElement;
+  private down: { x: number; y: number; t: number } | null = null;
+  private picked: Picked | null = null;
+  private showGroups = true;
+  private lang: Lang = "vi";
   private disposed = false;
   private mode: StageMode = "molecule";
 
@@ -240,6 +258,10 @@ export class Stage {
   private spin = true;
   private molRadius = 3;
   private appear = 1;
+  private molPos: THREE.Vector3[] = [];
+  private molEls: string[] = [];
+  private molGroups: FGroup[] = [];
+  private molChips: HTMLDivElement[] = [];
 
   // --- chế độ cơ chế
   private mechRoot = new THREE.Group();
@@ -260,6 +282,17 @@ export class Stage {
     this.labelsEl = document.createElement("div");
     this.labelsEl.className = "stage-labels";
     container.appendChild(this.labelsEl);
+
+    this.chipsEl = document.createElement("div");
+    this.chipsEl.className = "stage-labels";
+    this.ringEl = document.createElement("div");
+    this.ringEl.className = "stage-ring";
+    this.tipEl = document.createElement("div");
+    this.tipEl.className = "stage-tip";
+    this.chipsEl.append(this.ringEl, this.tipEl);
+    container.appendChild(this.chipsEl);
+    this.renderer.domElement.addEventListener("pointerdown", this.onPointerDown);
+    this.renderer.domElement.addEventListener("pointerup", this.onPointerUp);
 
     const pmrem = new THREE.PMREMGenerator(this.renderer);
     this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
@@ -293,6 +326,7 @@ export class Stage {
       this.controls.update();
       this.renderer.render(this.scene, this.camera);
       if (this.mode === "mechanism") this.updateLabels();
+      this.updateOverlay();
     });
   }
 
@@ -308,7 +342,19 @@ export class Stage {
     this.labelsEl.style.display = mech ? "block" : "none";
     this.controls.autoRotate = !mech && this.spin;
     this.fitGoal = null;
+    this.clearPick();
     this.fitCamera(mech ? this.mechRadius() : this.molRadius, true);
+  }
+
+  /** Ngôn ngữ của tên nguyên tố và nhóm chức trong chú giải khi bấm vào nguyên tử. */
+  setLang(lang: Lang) {
+    this.lang = lang;
+    this.clearPick();
+  }
+
+  /** Bật/tắt nhãn nhóm chức (NH₂, COOH, SH...) trên mô hình. */
+  setGroups(on: boolean) {
+    this.showGroups = on;
   }
 
   setAutoRotate(on: boolean) {
@@ -364,10 +410,16 @@ export class Stage {
     this.molLabels.clear();
     this.textures.forEach((t) => t.dispose());
     this.textures = [];
+    this.clearPick();
+    this.molChips.forEach((c) => c.remove());
 
     const { group, radius, pos, els } = buildMoleculeGroup(this.atoms, this.bonds, this.style);
     this.molRadius = Math.max(1.5, radius);
     this.molRoot.add(group);
+    this.molPos = pos;
+    this.molEls = els;
+    this.molGroups = detectGroups(this.atoms, this.bonds);
+    this.molChips = this.makeChips(this.molGroups);
     for (let i = 0; i < els.length; i++) {
       const s = this.labelSprite(els[i]);
       s.position.copy(pos[i]);
@@ -412,6 +464,7 @@ export class Stage {
     if (!mech) return;
     const step: MechStep | undefined = mech.steps[index];
     if (!step) return;
+    this.clearPick();
 
     const seen = new Set<string>();
     for (const item of step.items) {
@@ -461,12 +514,15 @@ export class Stage {
     let inner: THREE.Object3D;
     let mat: THREE.MeshPhysicalMaterial | undefined;
     let radius = 0;
+    let atomInfo: Pick<Live, "pos" | "els" | "groups" | "chips"> = {};
     if (item.kind === "molecule") {
       const mol = item.ref ? this.mech?.species[item.ref] : undefined;
       if (!mol) return null;
       const built = buildMoleculeGroup(mol.atoms, mol.bonds, "ballstick");
       inner = built.group;
       radius = built.radius;
+      const groups = detectGroups(mol.atoms, mol.bonds);
+      atomInfo = { pos: built.pos, els: built.els, groups, chips: this.makeChips(groups) };
     } else {
       const made = shapeObject(item.shape ?? "sphere", item.look ?? "solid", toColor(item.color));
       inner = made.obj;
@@ -493,6 +549,7 @@ export class Stage {
       home: new THREE.Vector3(),
       phase: Math.random() * 6.28,
       molRadius: radius,
+      ...atomInfo,
     };
     return live;
   }
@@ -550,6 +607,8 @@ export class Stage {
       if (m.isMesh && m.userData.owned) m.geometry.dispose();
     });
     live.label?.remove();
+    live.chips?.forEach((c) => c.remove());
+    if (this.picked?.live === live) this.clearPick();
   }
 
   private clearMechanism() {
@@ -647,15 +706,200 @@ export class Stage {
     const w = this.container.clientWidth;
     const h = this.container.clientHeight;
     const v = new THREE.Vector3();
+    const box = new THREE.Box3();
     for (const l of this.live.values()) {
       if (!l.label) continue;
-      v.copy(l.holder.position);
-      v.y += Math.max(0.25, this.extent(l)) + 0.15;
+      // Đặt nhãn ngay trên đỉnh hộp bao thật của vật (phân tử dài và mỏng không bị nhãn trôi xa lên cao).
+      box.setFromObject(l.holder);
+      if (box.isEmpty()) continue;
+      v.set((box.min.x + box.max.x) / 2, box.max.y + 0.12, (box.min.z + box.max.z) / 2);
       v.project(this.camera);
       const visible = v.z < 1 && l.appear > 0.3;
       l.label.style.opacity = visible ? String(Math.min(1, (l.appear - 0.3) / 0.5)) : "0";
       l.label.style.transform = `translate(${((v.x + 1) / 2) * w}px, ${((1 - v.y) / 2) * h}px) translate(-50%, -100%)`;
     }
+  }
+
+  // ================================================================ nhóm chức và chọn nguyên tử
+
+  private makeChips(groups: FGroup[]): HTMLDivElement[] {
+    return groups.map((g) => {
+      const d = document.createElement("div");
+      d.className = "stage-chip";
+      d.textContent = g.label;
+      d.title = groupName(g.key, this.lang);
+      this.chipsEl.appendChild(d);
+      return d;
+    });
+  }
+
+  /** Chiếu một điểm 3D ra tọa độ pixel trong khung. */
+  private toScreen(p: THREE.Vector3) {
+    const q = p.clone().project(this.camera);
+    return { x: ((q.x + 1) / 2) * this.container.clientWidth, y: ((1 - q.y) / 2) * this.container.clientHeight, ok: q.z < 1 };
+  }
+
+  /** Đặt các nhãn nhóm chức của một phân tử: nằm ngoài rìa phân tử, tránh chồng nhau, mờ đi khi ở phía sau. */
+  private placeChips(owner: { chips?: HTMLDivElement[]; groups?: FGroup[]; pos?: THREE.Vector3[] }, m: THREE.Matrix4, extent: number, show: boolean) {
+    const { chips, groups, pos } = owner;
+    if (!chips || !groups || !pos) return;
+    if (!show || !this.showGroups) {
+      for (const c of chips) c.style.opacity = "0";
+      return;
+    }
+    const center = new THREE.Vector3().setFromMatrixPosition(m);
+    const cs = this.toScreen(center);
+    const camPos = this.camera.position;
+    const cd = camPos.distanceTo(center);
+    // Phân tử nhỏ trên màn hình chỉ đủ chỗ cho vài nhãn: giữ các nhóm quan trọng nhất (đã xếp theo mức ưu tiên).
+    const k = this.container.clientHeight / 2 / Math.tan(THREE.MathUtils.degToRad(this.camera.fov) / 2);
+    const allowed = Math.floor((2 * extent * k) / cd / 70);
+    const pts = groups.map((g) => {
+      const wp = pos[g.anchor].clone().applyMatrix4(m);
+      const s = this.toScreen(wp);
+      return { x: s.x, y: s.y, ok: s.ok, behind: camPos.distanceTo(wp) > cd + extent * 0.25 };
+    });
+    const placed = pts.map((p) => {
+      let dx = p.x - cs.x;
+      let dy = p.y - cs.y;
+      const len = Math.hypot(dx, dy);
+      if (len < 1) {
+        dx = 0;
+        dy = -1;
+      } else {
+        dx /= len;
+        dy /= len;
+      }
+      return { x: p.x + dx * 22, y: p.y + dy * 22 };
+    });
+    for (let it = 0; it < 3; it++) {
+      for (let i = 0; i < placed.length; i++) {
+        for (let j = i + 1; j < placed.length; j++) {
+          const ay = placed[j].y - placed[i].y;
+          if (Math.abs(placed[j].x - placed[i].x) < 48 && Math.abs(ay) < 20) {
+            const push = (20 - Math.abs(ay)) / 2 + 1;
+            const sgn = ay >= 0 ? 1 : -1;
+            placed[i].y -= sgn * push;
+            placed[j].y += sgn * push;
+          }
+        }
+      }
+    }
+    chips.forEach((c, i) => {
+      c.style.opacity = pts[i].ok && i < allowed ? (pts[i].behind ? "0.35" : "1") : "0";
+      c.style.transform = `translate(${placed[i].x}px, ${placed[i].y}px) translate(-50%, -50%)`;
+    });
+  }
+
+  private updateOverlay() {
+    if (this.mode === "molecule") {
+      this.placeChips({ chips: this.molChips, groups: this.molGroups, pos: this.molPos }, this.molRoot.matrixWorld, this.molRadius * this.molRoot.scale.x, this.appear > 0.7);
+    } else {
+      this.placeChips({ chips: this.molChips }, this.molRoot.matrixWorld, 1, false);
+      for (const l of this.live.values()) this.placeChips(l, l.inner.matrixWorld, this.extent(l), l.appear > 0.6 && l.goal === 1);
+      for (const l of this.dying) this.placeChips(l, l.inner.matrixWorld, 1, false);
+    }
+    this.updatePick();
+  }
+
+  private onPointerDown = (e: PointerEvent) => {
+    this.down = { x: e.clientX, y: e.clientY, t: performance.now() };
+  };
+
+  private onPointerUp = (e: PointerEvent) => {
+    const d = this.down;
+    this.down = null;
+    if (!d) return;
+    // kéo để xoay thì không tính là bấm
+    if (Math.hypot(e.clientX - d.x, e.clientY - d.y) > 5 || performance.now() - d.t > 500) return;
+    const rect = this.renderer.domElement.getBoundingClientRect();
+    this.pickAt(e.clientX - rect.left, e.clientY - rect.top);
+  };
+
+  /** Chọn nguyên tử gần điểm bấm nhất (phía trước nhất nếu chồng nhau). Bấm ra ngoài thì bỏ chọn. */
+  private pickAt(px: number, py: number) {
+    const h = this.container.clientHeight;
+    const k = h / 2 / Math.tan(THREE.MathUtils.degToRad(this.camera.fov) / 2);
+    let best: { picked: Picked; front: number } | null = null;
+
+    const test = (live: Live | undefined, pos: THREE.Vector3[], els: string[], m: THREE.Matrix4, style: MolStyle) => {
+      const scale = m.getMaxScaleOnAxis();
+      for (let i = 0; i < pos.length; i++) {
+        const wp = pos[i].clone().applyMatrix4(m);
+        const depth = this.camera.position.distanceTo(wp);
+        const s = this.toScreen(wp);
+        if (!s.ok) continue;
+        const rWorld = atomRadius(els[i], style) * scale;
+        const rpx = (rWorld * k) / depth;
+        if (Math.hypot(s.x - px, s.y - py) <= Math.max(rpx * 1.1, 9)) {
+          const front = depth - rWorld;
+          if (!best || front < best.front) best = { picked: { live, i }, front };
+        }
+      }
+    };
+
+    if (this.mode === "molecule") {
+      test(undefined, this.molPos, this.molEls, this.molRoot.matrixWorld, this.style);
+    } else {
+      for (const l of this.live.values()) {
+        if (l.pos && l.els && l.appear > 0.5) test(l, l.pos, l.els, l.inner.matrixWorld, "ballstick");
+      }
+    }
+    this.picked = best ? (best as { picked: Picked }).picked : null;
+    this.renderTip();
+  }
+
+  private clearPick() {
+    this.picked = null;
+    this.ringEl.style.opacity = "0";
+    this.tipEl.style.opacity = "0";
+  }
+
+  /** Viết nội dung chú giải: tên nguyên tố, ký hiệu, số hiệu và nhóm chức chứa nguyên tử. */
+  private renderTip() {
+    const pk = this.picked;
+    if (!pk) return this.clearPick();
+    const els = pk.live ? pk.live.els : this.molEls;
+    const groups = pk.live ? pk.live.groups : this.molGroups;
+    const el = els?.[pk.i];
+    if (!el) return this.clearPick();
+    const { name, z } = elementName(el, this.lang);
+    this.tipEl.replaceChildren();
+    const title = document.createElement("b");
+    title.textContent = name;
+    const sub = document.createElement("span");
+    sub.textContent = z ? `${el} · Z = ${z}` : el;
+    this.tipEl.append(title, sub);
+    const names = (groups ?? []).filter((g) => g.atoms.includes(pk.i)).map((g) => `${groupName(g.key, this.lang)} (${g.label})`);
+    if (names.length) {
+      const g = document.createElement("small");
+      g.textContent = names.join(" · ");
+      this.tipEl.appendChild(g);
+    }
+  }
+
+  /** Cập nhật vị trí vòng chọn và chú giải theo nguyên tử (chạy mỗi khung hình vì mô hình đang xoay). */
+  private updatePick() {
+    const pk = this.picked;
+    if (!pk) return;
+    const pos = pk.live ? pk.live.pos : this.molPos;
+    const els = pk.live ? pk.live.els : this.molEls;
+    const m = pk.live ? pk.live.inner.matrixWorld : this.molRoot.matrixWorld;
+    if (!pos?.[pk.i] || !els) return this.clearPick();
+    if (pk.live && !this.live.has(pk.live.id)) return this.clearPick();
+    const wp = pos[pk.i].clone().applyMatrix4(m);
+    const s = this.toScreen(wp);
+    const depth = this.camera.position.distanceTo(wp);
+    const k = this.container.clientHeight / 2 / Math.tan(THREE.MathUtils.degToRad(this.camera.fov) / 2);
+    const style = pk.live ? "ballstick" : this.style;
+    const r = Math.max(((atomRadius(els[pk.i], style) * m.getMaxScaleOnAxis() * k) / depth) * 1.3, 12);
+    const w = this.container.clientWidth;
+    this.ringEl.style.opacity = s.ok ? "1" : "0";
+    this.ringEl.style.width = this.ringEl.style.height = `${2 * r}px`;
+    this.ringEl.style.transform = `translate(${s.x - r}px, ${s.y - r}px)`;
+    const tx = Math.min(Math.max(s.x, 110), Math.max(110, w - 110));
+    this.tipEl.style.opacity = s.ok ? "1" : "0";
+    this.tipEl.style.transform = `translate(${tx}px, ${Math.max(s.y - r - 8, 70)}px) translate(-50%, -100%)`;
   }
 
   // ================================================================ camera, kích thước
@@ -720,5 +964,8 @@ export class Stage {
     this.renderer.dispose();
     this.renderer.domElement.remove();
     this.labelsEl.remove();
+    this.renderer.domElement.removeEventListener("pointerdown", this.onPointerDown);
+    this.renderer.domElement.removeEventListener("pointerup", this.onPointerUp);
+    this.chipsEl.remove();
   }
 }
